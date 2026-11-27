@@ -103,7 +103,7 @@ import Base.print, Base.println, Base.flush
 print(::NoPrint,x...) = nothing
 println(::NoPrint,x...) = nothing
 Base.flush(::NoPrint) = nothing
-Base.showerror(::NoPrint,e) = nothing
+Base.showerror(::NoPrint,e...) = nothing
 import Printf:format
 format(::NoPrint,f,x...) = nothing
 
@@ -240,3 +240,26 @@ Base.print(io::IO,r::Ranges{TMAX_SPAN}) = @printf io "Tmax span in [%d,%d], tmin
 Base.print(io::IO,r::Ranges{TMINMAX_SPAN}) = @printf io "Tmin span in [%d,%d], tmax span in [%d,%d]" r.tmin[1] r.tmin[end] r.tmax[1] r.tmax[end]
 
 Base.print(io::IO,r::Ranges{ALL}) = @printf io "All fit in [%d,%d]" r.tmin r.tmax
+
+
+struct K_matrix end
+
+struct nu_matrix
+    Ctol::Float64
+    nu_matrix(Ctol::Float64) = new(Ctol)
+    nu_matrix(;Ctol::Float64 = 0.0) = new(Ctol)
+end
+
+struct MonteCarlo{T<:AbstractRNG}
+    rng::T
+    nmc::Int64
+    function MonteCarlo(rng::S,n::Int64) where {S<:AbstractRNG}
+        (n >= 0) || throw(ArgumentError("MonteCarlo{T<:AbstractRNG}: nmc must be positive"))
+        return new{S}(rng,n)
+    end
+    MonteCarlo(rng::S) where {S<:AbstractRNG} = MonteCarlo(rng,10_000)
+    MonteCarlo(n::Int64) = MonteCarlo(Random.default_rng(),n)
+    MonteCarlo() = MonteCarlo(Random.default_rng(),10_000)
+end
+
+struct IMHOF end

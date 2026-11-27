@@ -2,7 +2,7 @@
 
 julia_version = "1.12.6"
 manifest_format = "2.0"
-project_hash = "e8c10d3941f34e7136e7c9a204e58ad79012fdef"
+project_hash = "46a291e53a9be721d40fe00ff48ab87114e0923d"
 
 [[deps.ADTypes]]
 git-tree-sha1 = "bbc22a9a08a0ef6460041086d8a7b27940ed4ffd"
@@ -380,7 +380,7 @@ version = "2.31.0"
     StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
 [[deps.FitRoutines]]
-deps = ["ADerrors", "BDIO", "EnumClasses", "ForwardDiff", "LinearAlgebra", "LsqFit", "Printf"]
+deps = ["ADerrors", "BDIO", "EnumClasses", "FFTW", "ForwardDiff", "LinearAlgebra", "LsqFit", "Printf", "Random"]
 path = "."
 uuid = "50f2c4dc-e05c-49ef-ab96-b19e0c18a1e2"
 version = "0.1.0"

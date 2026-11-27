@@ -82,14 +82,15 @@ function find_all(model::Function,
                   ydata::AbstractArray,
                   npar::Int64;
                   condition::Function,
+                  corr::Bool = true,
                   idx_min = 1,
                   idx_max = lastindex(xdata),
                   logfile = FitRoutines.NoPrint(),
                   wpm = Dict{Int64,Vector{Float64}}(),
                   guess = fill(0.5, npar),
-                  Ctol = -1.0,
-                  Ctol_method = :default,
-                  cov_func = ADerrors.cov_sym)
+                  Ctol::Float64 = -1.0,
+                  Ctol_method::Symbol = :default,
+                  cov_func::Function = ADerrors.cov)
     println(logfile,"Starting fits: find first mode")
     let (xmin,xmax)  = __get_scanned_region(xdata,idx_min,idx_max)
         Printf.@printf logfile "Scanning region xdata in [%.12e, %.12e]\n" xmin xmax

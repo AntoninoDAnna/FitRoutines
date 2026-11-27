@@ -62,6 +62,24 @@ function __get_ctol(method::Symbol,C)
     error(lazy"_get_ctol: Method $method not recognized")
 end
 
+function check_cov(C::AbstractMatrix{Float64},k::K_matrix)
+    λ = eigval(C,sortby=x->-x)
+    if any(<(1e-12*λ[1]),λ)
+        @warn("Negative eigenvalue(s) in C. P-value through K was requested, continuuing with the analysis")
+    end
+    return k
+end
+
+function check_cov(C::AbstractMatrix{Float64},k::nu_matrix,)
+    λ = eigval(C,sortby=x->-x)
+    if any(<(k.Ctol),λ)
+        eps = λ[1]*1e-12
+        @warn("Eigen values smaller that $(k.Ctol) found.  P-value through ν was requested, Ctol updated to 1e-12 λmax = $eps.")
+        return nu_matrix(eps)
+    end
+    return k
+end
+
 @doc raw"""
         fit_routine(model::Function,xdata::AbstractArray{<:Real},ydata::AbstractArray{ADerrors.uwreal},npar; kwargs...)
         fit_routine(model::Function,xdata::AbstractArray{uwreal},ydata::AbstractArray{ADerrors.uwreal},npar; kwargs...)
@@ -100,7 +118,7 @@ F(q_i) = \begin{cases}
                          If `W` is not given, and `corr` is `true`, then it is used to compute `W`.
                          Since its `C` is needed to compute both `pval` and `chiexp`, if not given, it is computed using `cov_func`
 
-  - `cov_func::Function`: Function used to compute the covariance matrix. It is called as `cov_func(ydata,wpm)`. Default to `ADerrors.cov_sym`
+  - `cov_func::Function`: Function used to compute the covariance matrix. It is called as `cov_func(ydata,wpm)`. Default to `cov`
 
   - `Ctol::Float64`: Tolerance used in the computation of `pval` by `ADerrors`. If `Ctol = 0.0`, `ADerrors` uses a simple Choleski decomposition where needed and it will throw and error if `C` is not definitive positive. If `Ctol > 0.0`, then `ADerrors` uses a Pivoted (RowMaximum) Choleski decomposition and `Ctol` is used to filter eigevalues mode too small. Default to `-1.0`
 
@@ -131,10 +149,10 @@ function fit_routine(model::Function,
                      W::AbstractArray{Float64}=Vector{Float64}(),
                      guess::AbstractVector{Float64} = fill(0.5,npar),
                      logfile = NoPrint(),
+                     pval_matrix = K_matrix(),
+                     pval_method = IMHOF(),
                      C::AbstractArray{Float64} = Matrix{Float64}(undef, 0, 0),
-                     Ctol::Float64 = -1.0,
-                     Ctol_method::Symbol = :default,
-                     cov_func::Function = ADerrors.cov_sym);
+                     cov_func::Function = cov);
     nobs = length(ydata)
     length(xdata)!=nobs &&  error("xdata and ydata must be of the same size")
 
@@ -142,7 +160,7 @@ function fit_routine(model::Function,
 
     isempty(C) && (C = cov_func(ydata,wpm))
 
-    Ctol < 0.0 && (Ctol = __get_ctol(Ctol_method,C))
+    pval_matrix = check_cov(C,pval_matrix);
 
     isempty(W) && (W = __compute_W(ydata,corr,C))
 
@@ -150,8 +168,9 @@ function fit_routine(model::Function,
 
     chisq(p,d) = get_chi(model,xdata,p,d,W)
     chi2 = sum(fit.resid.^2)
-    par, chiexp, pval = fit_error(chisq,LsqFit.coef(fit),ydata,wpm,W,true,C,pval=true,Ctol=Ctol)
-
+    par = ADerrors.fit_error(chisq,LsqFit.coef(fit),ydata,wpm,W,false,pval=false)
+    pval, chiexp = pvalue_and_chiexp(model,chi2, coef(fit),xdata, ydata, W, wpm=wpm, pval_matrix=pval_matrix, pval_method=pval_method,
+                                     cov_func=cov_func,C=C)
     compute_error_for_logging(logfile,par);
     println(logfile, "fit_routine output:")
     println(logfile, "\t\tFit routine in [$(xdata[1]),...,$(xdata[end])]")
@@ -190,7 +209,7 @@ function fit_routine(model::Function,
                      C::AbstractArray{Float64} = Matrix{Float64}(undef, 0, 0),
                      Ctol::Float64 = -1.0,
                      Ctol_method::Symbol = :default,
-                     cov_func::Function = ADerrors.cov_sym)
+                     cov_func::Function = cov)
     Nx = length(xdata)
     if (Nx != length(ydata))
         error("[FitRoutines] Error: xdata and ydata must have the same dimension")
@@ -259,7 +278,7 @@ function fit_routine(models::AbstractArray{<:Function},
                      C::AbstractArray{Float64} = Matrix{Float64}(undef, 0, 0),
                      Ctol::Float64 = -1.0,
                      Ctol_method::Symbol = :default,
-                     cov_func::Function = ADerrors.cov_sym)
+                     cov_func::Function = cov)
 
     Nmodel = length(models)
     ndata = length.(xdata)
