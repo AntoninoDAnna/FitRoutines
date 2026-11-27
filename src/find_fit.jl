@@ -9,7 +9,7 @@ function __get_scanned_region(xdata, idx_min, idx_max::Function)
 end
 
 @doc raw"""
-     find_first(model::Function, xdata::AbstractArray, ydata::AbstractArray, npar::Int64; condition::Function, idx_min=1, idx_max=length(xdata), step = 1, W = Floatt64[], logfile = NoPrint(), wpm = Dict{Int64,Vector{Float64}}(), C = Matrix{Float64}(undef,0,0), guess = fill(0.5,npar), corr=false)
+     find_first(model::Function, xdata::AbstractArray, ydata::AbstractArray, npar::Int64; condition::Function, idx_min=1, idx_max=length(xdata), step = 1, W = Floatt64[], logfile = devnull, wpm = Dict{Int64,Vector{Float64}}(), C = Matrix{Float64}(undef,0,0), guess = fill(0.5,npar), corr=false)
 
 Find the first fit which fulfills `condition`. It fits the data in `ydata` with the function `model` by calling the method [`fit_routine`](@ref). The fits are performed over the ranges `Ranges(idx_min,idx_max,step)`, see also [`Ranges`](@ref).
 The function `condition` accepts a [`FitRes`](@ref) object and return `true` if the fit is successful.
@@ -26,7 +26,7 @@ function find_first(model::Function, xdata::AbstractArray, ydata::AbstractArray,
                     condition::Function,
                     idx_min = 1, idx_max = lastindex(xdata),
                     step=1,
-                    logfile = FitRoutines.NoPrint(),
+                    logfile = devnull,
                     wpm   = Dict{Int64,Vector{Float64}}(),
                     guess = fill(0.5, npar),
                     corr = false,
@@ -64,7 +64,7 @@ function find_first(model::Function, xdata::AbstractArray, ydata::AbstractArray,
 end
 
 @doc raw"""
-     find_first(model::Function, xdata::AbstractArray, ydata::AbstractArray, npar::Int64; condition::Function, idx_min=1, idx_max=length(xdata), step = 1, W = Floatt64[], logfile = NoPrint(), wpm = Dict{Int64,Vector{Float64}}(), C = Matrix{Float64}(undef,0,0), guess = fill(0.5,npar), corr=false)
+     find_first(model::Function, xdata::AbstractArray, ydata::AbstractArray, npar::Int64; condition::Function, idx_min=1, idx_max=length(xdata), step = 1, W = Floatt64[], logfile = devnull, wpm = Dict{Int64,Vector{Float64}}(), C = Matrix{Float64}(undef,0,0), guess = fill(0.5,npar), corr=false)
 
 Find the first fit which fulfills `condition`. It fits the data in `ydata` with the function `model` by calling the method [`fit_routine`](@ref). The fits are performed over the ranges `Ranges(idx_min,idx_max,step)`, see also [`Ranges`](@ref).
 The function `condition` accepts a [`FitRes`](@ref) object and return `true` if the fit is successful.
@@ -85,7 +85,7 @@ function find_all(model::Function,
                   corr::Bool = true,
                   idx_min = 1,
                   idx_max = lastindex(xdata),
-                  logfile = FitRoutines.NoPrint(),
+                  logfile = devnull,
                   wpm = Dict{Int64,Vector{Float64}}(),
                   guess = fill(0.5, npar),
                   Ctol::Float64 = -1.0,

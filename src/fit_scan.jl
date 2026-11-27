@@ -6,7 +6,7 @@ It exectutes all the fit compatible with `tmin`, `tmax`. Return a  `Vector{FitRe
 """
 function fit_scan(model,xdata,ydata,npar;
                   tmin = 1, tmax = lastindex(xdata),
-                  logfile = NoPrint(),
+                  logfile = devnull,
                   wpm   = Dict{Int64,Vector{Float64}}(),
                   Ctol::Float64 = -1.0,
                   Ctol_method::Symbol = :eigmax,

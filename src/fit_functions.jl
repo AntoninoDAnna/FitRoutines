@@ -129,7 +129,7 @@ F(q_i) = \begin{cases}
   - `guess::Vector{Float64}`: Initial guess for the parameter used in the fit routine. If not given, default to `fill(0.5,npar)`.
                               If `xdata isa Vector{uwreal}`, the mean value of `xdata` are used as guess for the relevant `q_i` parameters.
 
-  - `logfile`: handle to a logfile. If `NoPrint()`, no log will be written. It can be `IO` file or a custom log structure that has
+  - `logfile`: handle to a logfile. If `devnull`, no log will be written. It can be `IO` file or a custom log structure that has
                an overloading for `print()` and `println()`.
 
 # Returns
@@ -148,7 +148,7 @@ function fit_routine(model::Function,
                      corr::Bool = true,
                      W::AbstractArray{Float64}=Vector{Float64}(),
                      guess::AbstractVector{Float64} = fill(0.5,npar),
-                     logfile = NoPrint(),
+                     logfile = devnull,
                      pval_matrix = K_matrix(),
                      pval_method = IMHOF(),
                      C::AbstractArray{Float64} = Matrix{Float64}(undef, 0, 0),
@@ -205,7 +205,7 @@ function fit_routine(model::Function,
                      wpm::AbstractDict = Dict{Int64,Vector{Float64}}(),
                      corr::Bool = true,
                      guess::AbstractArray = fill(0.5,npar),
-                     logfile = NoPrint(),
+                     logfile = devnull,
                      C::AbstractArray{Float64} = Matrix{Float64}(undef, 0, 0),
                      Ctol::Float64 = -1.0,
                      Ctol_method::Symbol = :default,
@@ -229,7 +229,7 @@ function fit_routine(model::Function,
     f(q,p) = [i<=Nx ? model(q[i],p) : q[i-Nx] for i in 1:Ndata]
     fit_func(x,p) = f(view(p,npar+1:npar+Nx),view(p,1:npar))
     new_guess = [guess; value.(xdata)]
-    fit = fit_routine(fit_func,zeros(Ndata),data,npar+Nx,guess=new_guess, wpm=wpm, corr=corr, W=W, C=C, logfile=NoPrint(), Ctol = Ctol, Ctol_method=Ctol_method, cov_function = cov_function)
+    fit = fit_routine(fit_func,zeros(Ndata),data,npar+Nx,guess=new_guess, wpm=wpm, corr=corr, W=W, C=C, logfile=devnull, Ctol = Ctol, Ctol_method=Ctol_method, cov_function = cov_function)
 
     compute_error_for_logging(logfile,fit.par);
     println(logfile, "fit_routine output:")
@@ -274,7 +274,7 @@ function fit_routine(models::AbstractArray{<:Function},
                      wpm::AbstractDict = Dict{Int64,Vector{Float64}}(),
                      corr::Bool = true,
                      guess::AbstractArray = fill(0.5,npar),
-                     logfile = NoPrint(),
+                     logfile = devnull,
                      C::AbstractArray{Float64} = Matrix{Float64}(undef, 0, 0),
                      Ctol::Float64 = -1.0,
                      Ctol_method::Symbol = :default,
@@ -327,7 +327,7 @@ function fit_routine(models::AbstractArray{<:Function},
         return vcat(res...)
     end
 
-    fit = fit_routine(Model,X,Y,npar,guess = guess,W=WW,C=CC,corr=corr,logfile=NoPrint(),wpm=wpm,Ctol=Ctol, Ctol_method = Ctol_method, cov_func = cov_func)
+    fit = fit_routine(Model,X,Y,npar,guess = guess,W=WW,C=CC,corr=corr,logfile=devnull,wpm=wpm,Ctol=Ctol, Ctol_method = Ctol_method, cov_func = cov_func)
     compute_error_for_logging(logfile, fit.par)
     flag = eltype(xdata) <: AbstractArray{ADerrors.uwreal}
     println(logfile, "fit_routine output:")

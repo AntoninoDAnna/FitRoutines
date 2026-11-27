@@ -6,7 +6,7 @@ function fit_routine_prior(model::Function,xdata::AbstractArray{<:Real},ydata::A
                            corr::Bool = true,
                            W::AbstractArray{Float64}=Vector{Float64}(),
                            guess::AbstractVector{Float64} = fill(0.5,npar),
-                           logfile = NoPrint(),
+                           logfile = devnull,
                            C::AbstractArray{Float64} = Matrix{Float64}(undef,0,0))
     nobs = length(ydata)
     nprior = length(prior)
@@ -21,7 +21,7 @@ function fit_routine_prior(model::Function,xdata::AbstractArray{<:Real},ydata::A
     y = vcat(ydata,prior)
     fit = fit_routine(F, collect(eachindex(y)), y, length(guess),
                       guess=guess, W=W, C=C, corr=corr,
-                      logfile=NoPrint(),
+                      logfile=devnull,
                       wpm=wpm)
     return FitRes(;fit...,prior=prior)
 end
@@ -35,7 +35,7 @@ function fit_routine_prior(model::Function,
                            corr::Bool = true,
                            W::AbstractArray{Float64}=Vector{Float64}(),
                            guess::AbstractVector{Float64} = fill(0.5,npar),
-                           logfile = NoPrint(),
+                           logfile = devnull,
                            C::AbstractArray{Float64} = Matrix{Float64}(undef,0,0))
     nobs = length(ydata)
     nprior = length(prior)
@@ -114,7 +114,7 @@ function fit_routine_prior(models::AbstractArray{<:Function},
                            wpm::AbstractDict = Dict{Int64,Vector{Float64}}(),
                            corr::Bool = true,
                            guess::AbstractArray = fill(0.5,npar),
-                           logfile = NoPrint(),
+                           logfile = devnull,
                            )
     Nmodel = length(models)
     ndata = length.(xdata)
@@ -163,7 +163,7 @@ function fit_routine_prior(models::AbstractArray{<:Function},
         return vcat(res...)
     end
 
-    fit = fit_routine_prior(Model,X,Y,prior,npar,guess = guess,W=WW,C=CC,corr=corr,logfile=NoPrint(),wpm=wpm)
+    fit = fit_routine_prior(Model,X,Y,prior,npar,guess = guess,W=WW,C=CC,corr=corr,logfile=devnull,wpm=wpm)
     compute_error_for_logging(logfile, fit.par)
     flag = typeof(xdata) <: AbstractArray{<:AbstractArray{ADerrors.uwreal}}
     println(logfile, "fit_routine output:")
