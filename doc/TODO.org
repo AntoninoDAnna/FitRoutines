@@ -1,0 +1,91 @@
+#+TITLE: FitRoutines TODO
+#+TODO: TODO IN-PROGRESS | DONE
+
+* TODO [#A] Computation of =W= from a near-singular =C=
+  =W= is always built as =inv(Symmetric(C))= (=__compute_W= in =fit_functions.jl= and the
+  tuple-prior method in =fit_routine_prior.jl=). When =C= is near singular (many correlated
+  points, few configurations), the inverse is dominated by noise, =W= may lose positive
+  definiteness, and =LsqFit.curve_fit= or =_get_U= (Cholesky of =W=) throw.
+  At the moment the fit is expected to throw an error in this case.
+  - Decide the strategy: error, pivoted Cholesky / truncated inverse with a tolerance,
+    shrinkage of =C=, or SVD cut. The choice also affects =pval= and =chiexp=.
+  - Make the strategy an option of =FitOptions=.
+  - Document how =W= is computed.
+
+* TODO [#A] =find_first= issues
+  - Every failed fit is printed to =stdout= (=showerror(stdout, e); println()=), even when
+    no log is requested. A long scan floods the terminal. =find_all= and =fit_scan= only
+    write to the logfile (=fit_scan= also emits =@error=). Make the three consistent.
+  - Error reporting differs between the three functions: =find_first= writes the full
+    backtrace to the logfile, =find_all= and =fit_scan= only the message.
+  - =@debug Printf.@printf "..."= (also in =find_all=) prints to =stdout= when debug logging is
+    enabled and logs =nothing=. Use =@debug "Error in fit range [$(...), $(...)]"=.
+  - =step= is the stride /inside/ each fit range (=range(is, ie, step=step)=, i.e. fit every
+    =step=-th point), not a step of the scan. The docstring suggests it makes the search
+    faster, which is not what it does. Decide which one is intended and fix code or docs.
+
+* TODO [#B] Redesign =FitRes=
+  Current problems:
+  - =getproperty= is overridden so that =fit.alpha= returns =fit.extra.alpha=. This is the
+    normal Julia way to do it and it is type stable (the names are in the type), but extra
+    keys can shadow =par=, =pval=, =chi2= and =chiexp=, and there is no tab completion.
+  - =iterate= returns =Pair=s only to allow =FitRes(; fit..., x_range = ...)=.
+  - =par::Union{Vector{uwreal},Missing}=: =missing= is never produced.
+  - =Base.print= is implemented instead of =Base.show=, so the REPL display is not used.
+  Options:
+  1. Minimal: keep the =getproperty= override, add =Base.propertynames=, and reject in the
+     constructor extra keys that clash with the core fields.
+  2. Single =NamedTuple=: =struct FitRes{NT<:NamedTuple}; data::NT; end=, holding core fields
+     and extras together, with =getproperty(f, s) = getfield(f, :data)[s]=. The constructor
+     checks that the core keys are present. Splatting becomes =FitRes(; f.data..., x_range = ...)=
+     or a =Base.merge(f::FitRes; kwargs...)= method, so the =iterate= override can go.
+  In both cases: implement =Base.show(io, ::MIME"text/plain", f)= and drop =Missing= from =par=.
+
+* TODO [#B] Options struct for the scan functions (=fit_scan=, =find_first=, =find_all=)
+  The three functions take the same scan keywords (=idx_min=/=tmin=, =idx_max=/=tmax=, =step=,
+  =condition=) in different forms. Options:
+  1. =Base.@kwdef struct ScanOptions= with =idx_min=, =idx_max=, =step= (and =condition= for the
+     =find_*= functions). The keyword wrapper splits =kwargs= by field name between
+     =ScanOptions= and =FitOptions=. Downsides: =condition= is meaningless for =fit_scan=,
+     and =tmin=/=tmax= must be renamed to match.
+  2. Use the (redesigned) =Ranges= object as the scan option:
+     =fit_scan(model, x, y, npar, Ranges(tmin, tmax; step); kwargs...)=, with =condition= a
+     keyword of the =find_*= functions. Almost nothing new to add.
+  3. =ScanOptions= containing a =FitOptions=: a single object, but couples the two and
+     every call needs a nested =with=.
+  4. One scan engine,
+     =scan(model, x, y, npar, ranges, opts; mode = First()/All()/Every(), condition)=, with the
+     three functions as thin wrappers. Combines with 1 or 2.
+  Preferred: 2 + 4.
+
+* TODO [#B] Redesign =Ranges=
+  =Ranges= is a =mutable struct= with untyped fields that stores the iteration position in
+  the object (not re-entrant, type unstable). The mode is chosen by dispatching on
+  =eltype(tmin)=/=eltype(tmax)=, relying on =eltype(::Function) == Any=, which fails for
+  callable structs. The =*_SPAN= modes can yield empty or single-point ranges that =length=
+  does not count. Options:
+  1. Immutable typed struct, =struct Ranges{M,A,B}; tmin::A; tmax::B; step::Int; end=, with the
+     position kept in the =iterate= state argument. Same API, one =iterate= per mode.
+  2. A function returning a generator, e.g.
+     =fit_ranges(tmin, tmax; step) = (range(a, b; step) for b in tmax for a in tmin if b > a)=.
+     Least code, but opaque type, no =length=, no printing for the log.
+  3. Build all ranges at construction:
+     =struct Ranges; ranges::Vector{StepRange{Int,Int}}; label::String; end=, with =iterate= and
+     =length= forwarded to the vector. Trivially re-entrant, exact =length=, can drop ranges
+     with =length <= npar= at construction, easy to print. Memory is negligible
+     (=ALL= mode with 100 points is about 5000 ranges).
+  In all cases select the mode by dispatching on =Integer=, =AbstractVector{<:Integer}= and
+  =Base.Callable= instead of the =eltype= trick.
+  Preferred: 3.
+
+* TODO [#B] Typed error messages
+  All failures are raised with =error("...")=, i.e. =ErrorException=. Use the appropriate
+  types (=ArgumentError=, =DimensionMismatch=, =PosDefException=, ...) or a package
+  exception type, so that callers (=find_first=, =find_all=, =fit_scan=) can tell bad
+  input apart from a failed fit.
+
+* TODO [#C] Combined prior fit with =uwreal= =xdata=
+  =fit_routine_prior= has no method for =xdata::AbstractVector{uwreal}=, so the combined
+  prior fit with =uwreal= =xdata= throws a =MethodError=, and the logging code for that case
+  (=flag= in the combined method) is unreachable. Either add the method or drop the
+  logging branch.
