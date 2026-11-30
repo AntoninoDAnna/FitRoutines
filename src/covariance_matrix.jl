@@ -1,5 +1,5 @@
 to_corr(cov::AbstractMatrix) = [cov[i,j]/sqrt(cov[i,i]*cov[j,j]) for i in axes(cov,1), j in axes(cov,2)]
-to_cov(corr::AbstractMatrix,σ::AbstractVector) = [cov[i,j]*sqrt(σ[i]*σ[j]) for i in axes(cov,1), j in axes(cov,2)]
+to_cov(corr::AbstractMatrix,σ::AbstractVector) = [corr[i,j]*σ[i]*σ[j] for i in axes(corr,1), j in axes(corr,2)]
 @doc raw"""
       cov_pe(vobs::AbstractVector{ADerrors.uwreal}[,wpm]; ws::ADerrors.wspace = ADerrors.wsg)
 
@@ -26,7 +26,7 @@ to_cov(corr::AbstractMatrix,σ::AbstractVector) = [cov[i,j]*sqrt(σ[i]*σ[j]) fo
 function cov_pe(vobs::Vector{ADerrors.uwreal}, wpm = Dict{Int64,Vector{Float64}}(); ws::ADerrors.wspace = ADerrors.wsg)
     ids = ADerrors.unique_ids_multi(vobs, ws)
     naive_wpm = Dict(id=>[1.0,-1.0,-1.0,-1.0] for id in ids)
-    corr = to_corr(ADerrors(vobs, naive_wpm))
+    corr = to_corr(ADerrors.cov(vobs, naive_wpm))
     [uwerr(v,wpm) for v in vobs]
     return to_cov(corr,ADerrors.err.(vobs))
 end
@@ -38,10 +38,10 @@ end
   It computes the covariance matrix of `vobs` using the smallest integration window across `vobs`
   `ADerrors.uwerr` is run on `vobs` to ensure that the `\Gamma` has been computed using option in `wpm` before determining the integration window
   """
-function cov_min(vobs::Vector{ADerrors.uwreal},wpm = Dict{Int64,Vector{Float64}};ws::ADerrors.wspace = ADerrors.wsg)
+function cov_min(vobs::Vector{ADerrors.uwreal},wpm = Dict{Int64,Vector{Float64}}();ws::ADerrors.wspace = ADerrors.wsg)
     [uwerr(v,wpm) for v in vobs]
     ids = ADerrors.unique_ids_multi(vobs, ws)
-    W = Dict(id=>minimum(ADerrors.window(v,id) for v in vobs) for id in ids)
+    W = Dict(id=>minimum(ADerrors.window(v,id) for v in vobs if id in v.ids) for id in ids)
     wpm2 = Dict(id=>[_W,-1.0,-1.0,-1.0] for (id,_W) in W)
     return ADerrors.cov(vobs,wpm2)
 end
@@ -52,10 +52,10 @@ end
   It computes the covariance matrix of `vobs` using the largest integration window across `vobs`
   `ADerrors.uwerr` is run on `vobs` to ensure that the `\Gamma` has been computed using option in `wpm` before determining the integration window
   """
-function cov_max(vobs::Vector{ADerrors.uwreal},wpm = Dict{Int64,Vector{Float64}};ws::ADerrors.wspace = ADerrors.wsg)
+function cov_max(vobs::Vector{ADerrors.uwreal},wpm = Dict{Int64,Vector{Float64}}();ws::ADerrors.wspace = ADerrors.wsg)
     [uwerr(v,wpm) for v in vobs]
     ids = ADerrors.unique_ids_multi(vobs, ws)
-    W = Dict(id=>maximum(ADerrors.window(v,id) for v in vobs) for id in ids)
+    W = Dict(id=>maximum(ADerrors.window(v,id) for v in vobs if id in v.ids) for id in ids)
     wpm2 = Dict(id=>[_W,-1.0,-1.0,-1.0] for (id,_W) in W)
     return ADerrors.cov(vobs,wpm2)
 end
@@ -80,7 +80,7 @@ function _cov(a::uwreal,b::uwreal, wpm, ws::ADerrors.wspace)
         idx  = ws.map_ids[ids[j]]
         nd   = ws.fluc[idx].nd
         wpj  = get(wpm, ids[j], [-1.0,-1.0,-1.0,-1.0,1.0])
-        nbin = (length(wpj) >= 4) ? 1 : round(Int64, wpj[5])
+        nbin = (length(wpj) == 4) ? 1 : round(Int64, wpj[5])
         nbin = max(nbin, 1)
         if (nd != 1)
             nd_eff = div(nd, nbin)
@@ -142,7 +142,7 @@ function _cov(a::uwreal,b::uwreal, wpm, ws::ADerrors.wspace)
             end
         end
         if (nd == 1)
-            cov +=  v1*v2
+            cov +=  va*vb
         else
             if nbin == 1
                 for k in 1:nrep
@@ -159,7 +159,7 @@ function _cov(a::uwreal,b::uwreal, wpm, ws::ADerrors.wspace)
                 end
             else
                 for k in 1:nrep
-                    ft2b = _binned_fourier(ftemp2[k], nbin, nd, ws.fluc[idx].ivrep[k])
+                    ft2b = ADerrors._binned_fourier(ftemp2[k], nbin, nd, ws.fluc[idx].ivrep[k])
                     ft3 = ft1b[k] .* conj(ft2b)
                     FFTW.ifft!(ft3)
                     for ig in 1:min(nt,length(ft3))
@@ -205,6 +205,7 @@ This method is stable: `C[i,j]` depends only on `vobs[i]` and `vobs[j]`
 """
 function cov(vobs::AbstractVector{uwreal}, wpm = Dict{Int64,Vector{Float64}}(); ws::ADerrors.wspace = ADerrors.wsg)
     [uwerr(v,wpm) for v in vobs]
+    wpm = _dict_name_to_id(wpm)   # _cov looks windows up by ensemble id
     cov = zeros(length(vobs),length(vobs))
     for i in 1:lastindex(vobs)
         cov[i,i] = vobs[i].err^2
