@@ -2,7 +2,7 @@
 
 julia_version = "1.12.6"
 manifest_format = "2.0"
-project_hash = "46a291e53a9be721d40fe00ff48ab87114e0923d"
+project_hash = "7e8911d5356cf1391dbebfa7559e4c180853e375"
 
 [[deps.ADTypes]]
 git-tree-sha1 = "bbc22a9a08a0ef6460041086d8a7b27940ed4ffd"
@@ -21,9 +21,7 @@ version = "1.22.0"
 
 [[deps.ADerrors]]
 deps = ["BDIO", "FFTW", "ForwardDiff", "LinearAlgebra", "Printf", "QuadGK", "Random", "Roots", "Statistics"]
-git-tree-sha1 = "d3198db98b0dd02fc050ccd264b41f97cd279b7f"
-repo-rev = "master"
-repo-url = "https://igit.ific.uv.es/PlaquetteArchive/simulation_codes/aderrors.jl"
+path = "/home/work/aderrors.jl"
 uuid = "5e92007d-7bf1-471c-8ceb-4591b8b567a9"
 version = "1.0.0"
 
