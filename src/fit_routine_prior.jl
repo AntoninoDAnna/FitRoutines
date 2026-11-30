@@ -1,78 +1,106 @@
 @doc raw"""
-     fit_routine_prior(model::Function,xdata)
+     fit_routine_prior(model, xdata, ydata, prior, npar; kwargs...)
+     fit_routine_prior(model, xdata, ydata, prior, npar, opts::FitOptions)
+     fit_routine_prior(models::AbstractArray{<:Function}, xdata, ydata, prior, npar; kwargs...)
+
+Fit `ydata` with `model`, constraining part of the parameters with Gaussian priors.
+
+`model` is called as `model(x, p, q)`, where `p` are the `npar` free parameters and `q` the `length(prior)`
+parameters constrained by the priors. The fit minimises
+```math
+\chi^2 = \sum_{ij} (y_i - f_i)\, W_{ij}\, (y_j - f_j) + \sum_k \frac{(q_k - \mu_k)^2}{\sigma_k^2}
+```
+and returns a [`FitRes`](@ref) whose `par` holds `p` followed by `q`, with the prior stored in `extra.prior`.
+The keyword arguments are the fields of [`FitOptions`](@ref).
+
+# Priors as `uwreal` vs. priors as tuples
+
+The two forms differ in how the prior width ``\sigma_k`` is interpreted:
+
+  - `prior::AbstractVector{uwreal}`: each prior is an observable with its own uncertainty. The priors are
+    appended to the data, so ``\sigma_k`` **is propagated** to the fit parameters, and it enters `chiexp`
+    and `pval` like any other data point.
+
+  - `prior::AbstractVector{<:Tuple{<:Real,<:Real}}`: each prior is given as `(μ_k, σ_k)`. Here ``\sigma_k``
+    is **not an error but a tuning parameter** that sets how strongly ``q_k`` is pulled towards ``\mu_k``.
+    It enters ``\chi^2`` (and hence the central values and the curvature used for the error propagation),
+    but it is **not propagated** to the fit parameters: their errors come from `ydata` only.
+
+# `chiexp` and `pval`
+
+In both cases `chiexp` and `pval` are computed with `pvalue_and_chiexp`, as in [`fit_routine`](@ref), using the
+`pval_matrix` and `pval_method` options.
+
+With tuple priors, `chiexp` and `pval` are computed as if the priors were data: each prior is turned into an
+independent `uwreal` with mean ``\mu_k`` and error ``\sigma_k``, appended to `ydata`, and the full weight
+matrix, prior terms included, is used. The covariance of the extended data is block diagonal, with the data
+covariance `C` and ``\sigma_k^2`` along the prior directions. These `uwreal`s are used only for `chiexp` and
+`pval`: the errors of the fit parameters still come from `ydata` only. This is the only difference with
+respect to passing the same priors as `uwreal`.
+
+!!! warning
+    The priors are registered in the ADerrors workspace with the ensemble labels
+    `"fit_routine_prior #1"`, `"fit_routine_prior #2"`, ... (one per prior, so that they are independent).
+    Do not use these labels for your own data: observables sharing an ensemble label are treated by
+    ADerrors as correlated.
 """
-function fit_routine_prior(model::Function,xdata::AbstractArray{<:Real},ydata::AbstractArray{uwreal},prior::AbstractArray{uwreal},npar::Int64;
-                           wpm::Union{Dict{Int64,Vector{Float64}}, Dict{String,Vector{Float64}}} = Dict{Int64,Vector{Float64}}(),
-                           corr::Bool = true,
-                           W::AbstractArray{Float64}=Vector{Float64}(),
-                           guess::AbstractVector{Float64} = fill(0.5,npar),
-                           logfile = devnull,
-                           C::AbstractArray{Float64} = Matrix{Float64}(undef,0,0))
+fit_routine_prior(model, xdata, ydata, prior, npar::Int64; kwargs...) =
+    fit_routine_prior(model, xdata, ydata, prior, npar, FitOptions(; kwargs...))
+
+function fit_routine_prior(model::Function,xdata::AbstractArray{<:Real},ydata::AbstractVector{uwreal},prior::AbstractVector{uwreal},npar::Int64,
+                           opts::FitOptions)
+    guess = get_guess(opts, npar)
     nobs = length(ydata)
     nprior = length(prior)
     length(xdata)==nobs || error("xdata and ydata musth be of the same size")
-    function F(i::Vector,par)
-        res = Vector{Any}(undef,nobs+nprior)
-        res[1:nobs] .= model(xdata,par[1:npar],par[npar+1:npar+nprior])
-        res[nobs+1:nobs+nprior] .= par[npar+1:npar+nprior]
-        return res
-    end
+    F(i::AbstractVector,par) = vcat(model(xdata,par[1:npar],par[npar+1:npar+nprior]), par[npar+1:npar+nprior])
     guess = vcat(guess,value.(prior))
     y = vcat(ydata,prior)
     fit = fit_routine(F, collect(eachindex(y)), y, length(guess),
-                      guess=guess, W=W, C=C, corr=corr,
-                      logfile=devnull,
-                      wpm=wpm)
+                      with(opts; guess=guess, logfile=devnull))
     return FitRes(;fit...,prior=prior)
 end
 
 function fit_routine_prior(model::Function,
                            xdata::AbstractArray{<:Real},
-                           ydata::AbstractArray{uwreal},
-                           prior::AbstractArray{<:Tuple{<:Real,<:Real}},
-                           npar::Int64;
-                           wpm::Union{Dict{Int64,Vector{Float64}}, Dict{String,Vector{Float64}}} = Dict{Int64,Vector{Float64}}(),
-                           corr::Bool = true,
-                           W::AbstractArray{Float64}=Vector{Float64}(),
-                           guess::AbstractVector{Float64} = fill(0.5,npar),
-                           logfile = devnull,
-                           C::AbstractArray{Float64} = Matrix{Float64}(undef,0,0))
+                           ydata::AbstractVector{uwreal},
+                           prior::AbstractVector{<:Tuple{<:Real,<:Real}},
+                           npar::Int64,
+                           opts::FitOptions)
+    ydata = collect(ydata)   # ADerrors.fit_error needs a Vector{uwreal}
+    (; corr, W, logfile, C, cov_func, pval_method) = opts
+    wpm = _dict_name_to_id(opts.wpm)   # ADerrors.fit_error only accepts ensemble ids
+    guess = get_guess(opts, npar)
     nobs = length(ydata)
     nprior = length(prior)
     length(xdata)==nobs || error("xdata and ydata musth be of the same size")
-    function F(i::Vector,par)
-        res = Vector{Any}(undef,nobs+nprior)
-        res[1:nobs] .= model(xdata,par[1:npar],par[npar+1:npar+nprior])
-        res[nobs+1:nobs+nprior] .= par[npar+1:npar+nprior]
-        return res
-    end
-    vprior = getfield.(prior,1)
-    eprior = getfield.(prior,2)
+    F(i::AbstractVector,par) = vcat(model(xdata,par[1:npar],par[npar+1:npar+nprior]), par[npar+1:npar+nprior])
+    vprior = Float64.(getfield.(prior,1))
+    eprior = Float64.(getfield.(prior,2))
     guess = vcat(guess,vprior)
     y = vcat(value.(ydata),vprior)
     [uwerr(y, wpm) for y in ydata]
     if length(W) ==0
         if corr
-            W = zeros(ndata+nprior,ndata+nprior)
-            C = length(C) ==0 ? ADerrors.cov_sym(ydata) : C
-            W[1:ndata,1:ndata] = LinearAlgebra.pinv(C);
-            for i in ndata+1:ndata+prior
-                W[i,i] = 1/eprior[i]^2
+            W = zeros(nobs+nprior,nobs+nprior)
+            C = length(C) ==0 ? cov_func(ydata, wpm) : C
+            W[1:nobs,1:nobs] .= inv(Symmetric(C))
+            for i in nobs+1:nobs+nprior
+                W[i,i] = 1/eprior[i-nobs]^2
             end
-            W = (W'+W)*0.5
         else
             W = vcat([1/y.err^2 for y in ydata],1 ./eprior.^2)
         end
-    elseif size(W,1) == ndata
+    elseif size(W,1) == nobs
         if corr
-            _W = zeros(ndata+nprior,ndata+nprior)
-            _W[1:ndata,1:ndata] .= W
-            for i in ndata+1:ndata+prior
-                _W[i,i] = 1/eprior[i]^2
+            _W = zeros(nobs+nprior,nobs+nprior)
+            _W[1:nobs,1:nobs] .= W
+            for i in nobs+1:nobs+nprior
+                _W[i,i] = 1/eprior[i-nobs]^2
             end
             W = _W
         else
-            W = vcat(W,1 ./eprior^2)
+            W = vcat(W,1 ./eprior.^2)
         end
     end
     fit = LsqFit.curve_fit(F,xdata,y,W,guess)
@@ -80,15 +108,22 @@ function fit_routine_prior(model::Function,
     chisq(p,d) = get_chi(F,xdata,p,vcat(d,vprior),W)
     chi2 = sum(fit.resid.^2)
     par = fit_error(chisq,LsqFit.coef(fit),ydata,wpm,W,false)
-    # if the fit is correlated  we have already C, no need to recompute it.
-    chiexp  = ADerrors.chiexp(chisq,
-                              LsqFit.coef(fit),
-                              ydata,
-                              wpm,
-                              C=length(C)==0 ? nothing : C,
-                              W=W)
 
-    pval = pvalue(chisq,chi2,LsqFit.coef(fit),ydata,W,wpm=wpm,C=C)
+    # p-value and chiexp, computed as in `fit_routine`. For this step only, each prior is turned into an
+    # independent uwreal of mean μ_k and error σ_k (one label per prior, so ADerrors treats them as
+    # uncorrelated). They are not used for `par`: only `ydata` is propagated (see the documentation).
+    yprior = [uwreal([m, e], "fit_routine_prior #$i") for (i, (m, e)) in enumerate(zip(vprior, eprior))]
+    yext = vcat(ydata, yprior)
+    isempty(C) && (C = cov_func(ydata, wpm))
+    Cext = zeros(nobs+nprior, nobs+nprior)
+    Cext[1:nobs,1:nobs] .= C
+    for k in 1:nprior
+        Cext[nobs+k,nobs+k] = eprior[k]^2
+    end
+    pval_matrix = check_cov(Cext, opts.pval_matrix)
+    pval, chiexp = pvalue_and_chiexp(F, chi2, LsqFit.coef(fit), xdata, yext, W;
+                                     wpm=wpm, pval_matrix=pval_matrix, pval_method=pval_method,
+                                     cov_func=cov_func, C=Cext)
 
     compute_error_for_logging(logfile,par);
     println(logfile, "fit_routine output:")
@@ -105,21 +140,16 @@ function fit_routine_prior(model::Function,
 end
 
 function fit_routine_prior(models::AbstractArray{<:Function},
-                           xdata::AbstractArray{<:AbstractArray},
-                           ydata::AbstractArray{<:AbstractArray{ADerrors.uwreal}},
-                           prior::AbstractArray,
-                           npar::Int64;
-                           W = Float64[],
-                           C = Matrix{Float64}(undef,0,0),
-                           wpm::AbstractDict = Dict{Int64,Vector{Float64}}(),
-                           corr::Bool = true,
-                           guess::AbstractArray = fill(0.5,npar),
-                           logfile = devnull,
-                           )
+                           xdata::AbstractVector{<:AbstractVector},
+                           ydata::AbstractVector{<:AbstractVector{ADerrors.uwreal}},
+                           prior::AbstractVector,
+                           npar::Int64,
+                           opts::FitOptions)
+    (; W, C, logfile) = opts
     Nmodel = length(models)
     ndata = length.(xdata)
     Ntotal = sum(ndata);
-    if Nmodel != length(xdata) != length(ydata)
+    if !(length(xdata) == length(ydata) == Nmodel)
         error("[FitRoutines] Error: you need the same number of model, xdata and ydata")
     end
     if !(length(W) == 0 || length(W)==Nmodel || length(W) == Ntotal^2)
@@ -149,7 +179,7 @@ function fit_routine_prior(models::AbstractArray{<:Function},
     WW = length(W)==0 ? W : make_matrix(W);
     CC = length(C)==0 ? C : make_matrix(C);
 
-    function Model(x::Vector,p::AbstractVector,prior::AbstractVector;models =models, Nmodel::Int64=Nmodel,ndata::Vector{Int64}=ndata)
+    function Model(x::AbstractVector,p::AbstractVector,prior::AbstractVector;models =models, Nmodel::Int64=Nmodel,ndata::Vector{Int64}=ndata)
         res = Vector{Any}(undef,Nmodel)
         res[1] = models[1](x[1:ndata[1]],p,prior)
         is= 1
@@ -163,7 +193,7 @@ function fit_routine_prior(models::AbstractArray{<:Function},
         return vcat(res...)
     end
 
-    fit = fit_routine_prior(Model,X,Y,prior,npar,guess = guess,W=WW,C=CC,corr=corr,logfile=devnull,wpm=wpm)
+    fit = fit_routine_prior(Model,X,Y,prior,npar, with(opts; W=WW, C=CC, logfile=devnull))
     compute_error_for_logging(logfile, fit.par)
     flag = typeof(xdata) <: AbstractArray{<:AbstractArray{ADerrors.uwreal}}
     println(logfile, "fit_routine output:")
@@ -188,7 +218,7 @@ function fit_routine_prior(models::AbstractArray{<:Function},
             for i in eachindex(xdata[nm])
                 println(logfile, "\t\t\t",xdata[nm][i]," \t ", fit.par[off+i])
             end
-            off += npar+length(xdata[nm])
+            off += length(xdata[nm])
         end
     end
     println(logfile, "\t\tchi2:       ", fit.chi2)

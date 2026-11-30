@@ -54,24 +54,23 @@ function __print_minimum_fit__(io::IO,f::FitRes{NT}) where NT <:Union{Nothing,Na
 end
 
 function __get_fit_filter(;k...)
-    function filter(f::FitRes)
-        for (_key, val) in k
-            hasfield(typeof(f),_key) || haskey(f.extra,_key) || return false
-            getproperty(f,_key) == val || return false
-        end
-        return true
-    end
+    # FitRes{Nothing}: only the core fields (par, pval, chi2, chiexp) can be matched
+    filter(f::FitRes{Nothing}) =
+        all(hasfield(FitRes, key) && getfield(f, key) == val for (key, val) in k)
+    # FitRes{<:NamedTuple}: core fields and the entries of `extra`
+    filter(f::FitRes{<:NamedTuple}) =
+        all((hasfield(FitRes, key) || haskey(f.extra, key)) && getproperty(f, key) == val for (key, val) in k)
     return filter
 end
 
-function findfirst_fit_from_scan(scan::Vector{FitRes};k...)
+function findfirst_fit_from_scan(scan::AbstractVector{<:FitRes};k...)
     F =  __get_fit_filter(;k...)
     idx = findfirst(F,scan)
     isnothing(idx) || return scan[idx]
     error("[findfirst_fit_from_scan]: fit not found")
 end
 
-function findall_fit_from_scan(scan::Vector{FitRes};k...)
+function findall_fit_from_scan(scan::AbstractVector{<:FitRes};k...)
     F =  __get_fit_filter(;k...)
     aux =  findall(F,scan)
     return scan[aux]
@@ -84,7 +83,7 @@ function Base.print(io::IO,f::FitRes{NT}) where NT<:NamedTuple
     __print_minimum_fit__(io,f)
     ismissing(f.par) && return
     for k in keys(f.extra)
-        println()
+        println(io)
         print(io,"\t",k,"=\t",getfield(f.extra,k))
     end
     nothing
@@ -189,18 +188,14 @@ function Base.iterate(r::Ranges{TMINMAX_SPAN},state)
 end
 
 function Base.iterate(r::Ranges{TMAX_TIED},state = 1)
-    if r.is == r.tmin[end]
-        return nothing
-    end
+    state > length(r.tmin) && return nothing
     r.is = r.tmin[state]
     r.ie = r.tmax(r.is)
     return range(r.is,r.ie,step=r.step), state +1
 end
 
 function Base.iterate(r::Ranges{TMIN_TIED},state = 1)
-    if r.ie == r.tmax[end]
-        return nothing
-    end
+    state > length(r.tmax) && return nothing
     r.ie = r.tmax[state]
     r.is = r.tmin(r.ie)
     return range(r.is,r.ie,step=r.step), state +1

@@ -9,12 +9,14 @@ function __get_scanned_region(xdata, idx_min, idx_max::Function)
 end
 
 @doc raw"""
-     find_first(model::Function, xdata::AbstractArray, ydata::AbstractArray, npar::Int64; condition::Function, idx_min=1, idx_max=length(xdata), step = 1, W = Floatt64[], logfile = devnull, wpm = Dict{Int64,Vector{Float64}}(), C = Matrix{Float64}(undef,0,0), guess = fill(0.5,npar), corr=false)
+     find_first(model::Function, xdata::AbstractArray, ydata::AbstractVector, npar::Int64; condition::Function, idx_min=1, idx_max=length(xdata), step = 1, kwargs...)
+     find_first(model::Function, xdata::AbstractArray, ydata::AbstractVector, npar::Int64, opts::FitOptions; condition::Function, idx_min=1, idx_max=length(xdata), step = 1)
 
 Find the first fit which fulfills `condition`. It fits the data in `ydata` with the function `model` by calling the method [`fit_routine`](@ref). The fits are performed over the ranges `Ranges(idx_min,idx_max,step)`, see also [`Ranges`](@ref).
 The function `condition` accepts a [`FitRes`](@ref) object and return `true` if the fit is successful.
 The fit are performed in the order specify by `Ranges(idx_min,idx_max,step)` and the first successful fit is returned. An optimal choice of `idx_min`, `idx_max` and `step`, might find the desired fit faster.
 
+All the other keyword arguments are the fields of [`FitOptions`](@ref) and are passed to every call of [`fit_routine`](@ref).
 A log of the fits can be produced by passing the file handle in `logfile`. By default, no logfile is printed.
 If an error occurs during the exectution of [`fit_routine`](@ref), the  error is catched, a error message is printed in terminal and in the logfile, then the process continue with the next fit.
 
@@ -22,17 +24,16 @@ If an error occurs during the exectution of [`fit_routine`](@ref), the  error is
 if a fit is found, it return a  `FitRes` object with `idx_range` and `x_range` storing the range  of the successful fit. `idx_range` stores the range in index notation, `x_range` stores the range in `xdata`, such that `x_range = xdata[idx_range]`.
 If no fit is found, it return `nothing`
 """
-function find_first(model::Function, xdata::AbstractArray, ydata::AbstractArray, npar::Int64;
+find_first(model::Function, xdata::AbstractArray, ydata::AbstractVector, npar::Int64;
+           condition::Function, idx_min = 1, idx_max = lastindex(xdata), step = 1, kwargs...) =
+    find_first(model, xdata, ydata, npar, FitOptions(; kwargs...);
+               condition = condition, idx_min = idx_min, idx_max = idx_max, step = step)
+
+function find_first(model::Function, xdata::AbstractArray, ydata::AbstractVector, npar::Int64, opts::FitOptions;
                     condition::Function,
                     idx_min = 1, idx_max = lastindex(xdata),
-                    step=1,
-                    logfile = devnull,
-                    wpm   = Dict{Int64,Vector{Float64}}(),
-                    guess = fill(0.5, npar),
-                    corr = false,
-                    Ctol = -1.0,
-                    Ctol_method = :default,
-                    cov_func = ADerrors.cov_sym)
+                    step=1)
+    logfile = opts.logfile
 
     println(logfile,"Starting fits: find first mode")
     let (xmin, xmax) = __get_scanned_region(xdata,idx_min,idx_max)
@@ -46,7 +47,7 @@ function find_first(model::Function, xdata::AbstractArray, ydata::AbstractArray,
         println(logfile, "="^80, "\n")
         Printf.@printf logfile "Fit range [%.5e, %.5e]\n" xdata[r[1]] xdata[r[end]]
         fit = try
-            fit_routine(model, xdata[r], ydata[r], npar, wpm=wpm, guess=guess, logfile=logfile, corr=corr, Ctol = Ctol, Ctol_method = Ctol_method, cov_func = cov_func)
+            fit_routine(model, xdata[r], ydata[r], npar, opts)
         catch e
             e isa Base.InterruptException && rethrow(e)
             Printf.@printf logfile "Error during fit routine: \n"
@@ -64,38 +65,41 @@ function find_first(model::Function, xdata::AbstractArray, ydata::AbstractArray,
 end
 
 @doc raw"""
-     find_first(model::Function, xdata::AbstractArray, ydata::AbstractArray, npar::Int64; condition::Function, idx_min=1, idx_max=length(xdata), step = 1, W = Floatt64[], logfile = devnull, wpm = Dict{Int64,Vector{Float64}}(), C = Matrix{Float64}(undef,0,0), guess = fill(0.5,npar), corr=false)
+     find_all(model::Function, xdata::AbstractArray, ydata::AbstractVector, npar::Int64; condition::Function, idx_min=1, idx_max=length(xdata), step = 1, kwargs...)
+     find_all(model::Function, xdata::AbstractArray, ydata::AbstractVector, npar::Int64, opts::FitOptions; condition::Function, idx_min=1, idx_max=length(xdata), step = 1)
 
-Find the first fit which fulfills `condition`. It fits the data in `ydata` with the function `model` by calling the method [`fit_routine`](@ref). The fits are performed over the ranges `Ranges(idx_min,idx_max,step)`, see also [`Ranges`](@ref).
+Find all the fits which fulfill `condition`. It fits the data in `ydata` with the function `model` by calling the method [`fit_routine`](@ref). The fits are performed over the ranges `Ranges(idx_min,idx_max,step)`, see also [`Ranges`](@ref).
 The function `condition` accepts a [`FitRes`](@ref) object and return `true` if the fit is successful.
-The fit are performed in the order specify by `Ranges(idx_min,idx_max,step)` and the first successful fit is returned. An optimal choice of `idx_min`, `idx_max` and `step`, might find the desired fit faster.
+All the fits in `Ranges(idx_min,idx_max,step)` are performed and every successful fit is returned.
 
+All the other keyword arguments are the fields of [`FitOptions`](@ref) and are passed to every call of [`fit_routine`](@ref).
 A log of the fits can be produced by passing the file handle in `logfile`. By default, no logfile is printed.
-If an error occurs during the exectution of [`fit_routine`](@ref), the  error is catched, a error message is printed in terminal and in the logfile, then the process continue with the next fit.
+If an error occurs during the exectution of [`fit_routine`](@ref), the  error is catched, a error message is printed in the logfile, then the process continue with the next fit.
 
 ## Return type
 If a fit is found, it return a `Vector{FitRes}`, each  with `idx_range` and `x_range` storing the range  of the successful fit. `idx_range` stores the range in index notation, `x_range` stores the range in `xdata`, such that `x_range = xdata[idx_range]`.
 If no fit is found, it return `nothing`
 """
+find_all(model::Function, xdata::AbstractArray, ydata::AbstractVector, npar::Int64;
+         condition::Function, idx_min = 1, idx_max = lastindex(xdata), step = 1, kwargs...) =
+    find_all(model, xdata, ydata, npar, FitOptions(; kwargs...);
+             condition = condition, idx_min = idx_min, idx_max = idx_max, step = step)
+
 function find_all(model::Function,
                   xdata::AbstractArray,
-                  ydata::AbstractArray,
-                  npar::Int64;
+                  ydata::AbstractVector,
+                  npar::Int64,
+                  opts::FitOptions;
                   condition::Function,
-                  corr::Bool = true,
                   idx_min = 1,
                   idx_max = lastindex(xdata),
-                  logfile = devnull,
-                  wpm = Dict{Int64,Vector{Float64}}(),
-                  guess = fill(0.5, npar),
-                  Ctol::Float64 = -1.0,
-                  Ctol_method::Symbol = :default,
-                  cov_func::Function = ADerrors.cov)
-    println(logfile,"Starting fits: find first mode")
+                  step = 1)
+    logfile = opts.logfile
+    println(logfile,"Starting fits: find all mode")
     let (xmin,xmax)  = __get_scanned_region(xdata,idx_min,idx_max)
         Printf.@printf logfile "Scanning region xdata in [%.12e, %.12e]\n" xmin xmax
     end
-    ranges = Ranges(idx_min,idx_max)
+    ranges = Ranges(idx_min,idx_max,step)
     println(logfile, ranges)
     flush(logfile)
     res = FitRes[];
@@ -104,10 +108,10 @@ function find_all(model::Function,
         println(logfile, "="^80, "\n")
         Printf.@printf logfile "Fit range  [%.5e, %.5e]\n" xdata[r[1]] xdata[r[end]]
         fit = try
-            fit_routine(model, xdata[r], ydata[r], npar, wpm=wpm, guess=guess, logfile=logfile, corr=corr, Ctol = Ctol,
-                        Ctol_method = Ctol_method, cov_func = cov_func)
+            fit_routine(model, xdata[r], ydata[r], npar, opts)
         catch e
-            Printf.@printf logfile "Error during fit routine: %s\n" e.msg
+            e isa Base.InterruptException && rethrow(e)
+            Printf.@printf logfile "Error during fit routine: %s\n" sprint(showerror, e)
             @debug Printf.@printf "Error in fit range [%.5e,%.5e]\n" xdata[r[1]] xdata[r[end]]
             continue;
         end
