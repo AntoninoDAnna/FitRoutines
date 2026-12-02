@@ -23,7 +23,7 @@ __compute_W(ydata, corr, C) = corr ? Matrix(inv(Symmetric(C))) : [1/y.err^2 for 
 function check_cov(C::AbstractMatrix{Float64},k::K_matrix)
     λ = sort(eigvals(Symmetric(C)), rev=true)
     if any(<(1e-12*λ[1]),λ)
-        @warn("Negative eigenvalue(s) in C. P-value through K was requested, continuuing with the analysis")
+        @warn "Negative eigenvalue(s) in C. P-value through K was requested, continuuing with the analysis" maxlog=1
     end
     return k
 end
@@ -32,7 +32,7 @@ function check_cov(C::AbstractMatrix{Float64},k::nu_matrix,)
     λ = sort(eigvals(Symmetric(C)), rev=true)
     if any(<(k.Ctol),λ)
         tol = λ[1]*1e-12
-        @warn("Eigen values smaller that $(k.Ctol) found.  P-value through ν was requested, Ctol updated to 1e-12 λmax = $tol.")
+        @warn "Eigen values smaller that $(k.Ctol) found.  P-value through ν was requested, Ctol updated to 1e-12 λmax = $tol." maxlog=1
         return nu_matrix(tol)
     end
     return k
