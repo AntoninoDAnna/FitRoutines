@@ -2,7 +2,7 @@
 
 julia_version = "1.12.6"
 manifest_format = "2.0"
-project_hash = "7e8911d5356cf1391dbebfa7559e4c180853e375"
+project_hash = "dd64a88063ff70679b9ffff2524e841d0fcedd2d"
 
 [[deps.ADTypes]]
 git-tree-sha1 = "bbc22a9a08a0ef6460041086d8a7b27940ed4ffd"
@@ -148,6 +148,11 @@ version = "0.1.0"
 [[deps.Base64]]
 uuid = "2a0f44e3-6c83-55bd-87e4-b1978d98bd5f"
 version = "1.11.0"
+
+[[deps.BitFlags]]
+git-tree-sha1 = "bbe1079eecf9c9fbb52765193ad2bae27ae09bc8"
+uuid = "d1d4a3ce-64b1-5f1a-9ba4-7e7e69966f35"
+version = "0.1.10"
 
 [[deps.CodecZlib]]
 deps = ["TranscodingStreams", "Zlib_jll"]
@@ -314,11 +319,6 @@ deps = ["ArgTools", "FileWatching", "LibCURL", "NetworkOptions"]
 uuid = "f43a241f-c20a-4ad4-852c-f6b1247861c6"
 version = "1.7.0"
 
-[[deps.EnumClasses]]
-git-tree-sha1 = "889148bc638c63a7777b384ec0fad43836af99a5"
-uuid = "53ae640c-c67a-4d53-9dcb-4c921c67b7cd"
-version = "0.1.0"
-
 [[deps.Expat_jll]]
 deps = ["Artifacts", "JLLWrappers", "Libdl"]
 git-tree-sha1 = "c307cd83373868391f3ac30b41530bc5d5d05d08"
@@ -378,7 +378,7 @@ version = "2.31.0"
     StaticArrays = "90137ffa-7385-5640-81b9-e52037218182"
 
 [[deps.FitRoutines]]
-deps = ["ADerrors", "BDIO", "EnumClasses", "FFTW", "ForwardDiff", "LinearAlgebra", "LsqFit", "Printf", "Random"]
+deps = ["ADerrors", "FFTW", "ForwardDiff", "LinearAlgebra", "LsqFit", "Printf", "Random"]
 path = "."
 uuid = "50f2c4dc-e05c-49ef-ab96-b19e0c18a1e2"
 version = "0.1.0"
