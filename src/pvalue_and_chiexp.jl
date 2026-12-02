@@ -4,21 +4,26 @@ using Random
 _finish_pval(method::IMHOF,eig::Vector{Float64},chi2::Float64) = ADerrors._pvalue_imhof(eig, chi2)
 _finish_pval(method::MonteCarlo,eig::Vector{Float64},chi2::Float64) = ADerrors._pvalue_mc(eig, chi2, method.nmc, method.rng)
 
-function __pval_and_chiexp(method, M::AbstractMatrix{Float64}, chi2::Float64)
+# Returns (pval, chiexp, errs), with `errs::FitErrors` the numerical warnings (`ALL_NOISE_FREE`) and the
+# errors turned into warnings (`NEG_EIGENVALUES`, only with `warn_on_error = true`; otherwise thrown as `NumericalError`).
+function __pval_and_chiexp(method, M::AbstractMatrix{Float64}, chi2::Float64; warn_on_error::Bool = false)
+    errs = NO_ERRORS
     eig = LinearAlgebra.eigvals(Symmetric(M))
     tol = 1e-12 * maximum(eig)
+    # checked once per fit; with `warn_on_error` the negative eigenvalues are set to zero below
+    any(<(-tol), eig) && (errs |= __numerical_error(NEG_EIGENVALUES, warn_on_error))
     for i in eachindex(eig)
-        eig[i]< -tol && error("pvalue: projected covariance has significantly negative eigenvalue(s)")
         eig[i]<= tol && (eig[i]=0)
     end
     # mean of the generalized chi^2 = tr(C*Px) = tr(nu) = sum(eig)
     chie = sum(eig)
     if chi2 > 0.0 && chie == 0.0
-        @warn "pvalue: chi2 = $chi2 > 0 but all data directions were declared noise-free; the returned p-value = 1.0 is not meaningful"
+        # warning, never thrown: recorded in `errs` regardless of `warn_on_error`
+        errs |= __numerical_warning(ALL_NOISE_FREE, "chi2 = $chi2 > 0 but all data directions were declared noise-free; the returned p-value = 1.0 is not meaningful")
     end
-    (chi2 > 0.0 && chie > 0.0) || return (1.0, chie)
+    (chi2 > 0.0 && chie > 0.0) || return (1.0, chie, errs)
 
-    return _finish_pval(method,eig,chi2), chie
+    return _finish_pval(method,eig,chi2), chie, errs
 end
 
 # Whitening factor U of W = U'U, so that chi2 = |U (y - f)|^2.
@@ -124,8 +129,9 @@ function pvalue_and_chiexp(model::Function,
                            pval_matrix = K_matrix(),
                            pval_method = IMHOF(),
                            cov_func::Function,
-                           C::AbstractMatrix{Float64} = zeros(0,0))
+                           C::AbstractMatrix{Float64} = zeros(0,0),
+                           warn_on_error::Bool = false)
     (length(ydata) > length(par)) || throw(ArgumentError("pvalue: need more data points than fit parameters (m > n)"))
     M = _get_matrix(pval_matrix, model, chi2, par, xdata, ydata, W, wpm=_dict_name_to_id(wpm), cov_func=cov_func, C=C)
-    return __pval_and_chiexp(pval_method, M, chi2)
+    return __pval_and_chiexp(pval_method, M, chi2; warn_on_error = warn_on_error)
 end

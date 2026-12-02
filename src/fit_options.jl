@@ -40,6 +40,20 @@ An unknown keyword raises an error.
 
   - `cov_func::Function`: function used to compute the covariance matrix, called as `cov_func(ydata, wpm)`. Default to `cov`.
 
+  - `warn_on_error::Bool`: Default to `false`. If `true`, the numerical errors listed below are converted into warnings
+                           and the fit continues; if `false`, they are thrown as a [`NumericalError`](@ref).
+                           Errors that can be converted:
+      - Significantly negative eigenvalues in ``K`` or ``\nu`` when computing `pval` and `chiexp` (flag `NEG_EIGENVALUES`).
+        The negative eigenvalues are set to zero.
+
+    Independently of `warn_on_error`, some numerical problems are never thrown and are always reported as warnings:
+      - ``\chi^2 > 0`` but all data directions were declared noise-free, so ``\chi^2_{\rm exp} = 0`` and the returned
+        `pval = 1.0` is not meaningful (flag `ALL_NOISE_FREE`).
+
+    Every warning (including the errors turned into warnings) is written to `logfile`, and the first occurrence of each kind
+    in the session is also printed on `stdout`. They are recorded as a [`FitErrors`](@ref) flag in `fit.fit_errors`,
+    which is present only if at least one occurred; use [`has_issues`](@ref) and [`issues`](@ref) to inspect them.
+
 # Example
 ```julia
 opts = FitOptions(corr = false, wpm = Dict("ens" => [-1.0, 2.0, -1.0, -1.0]))
@@ -61,6 +75,7 @@ Base.@kwdef struct FitOptions{WT<:AbstractArray,
     pval_method::PV = IMHOF()
     C::CT           = Matrix{Float64}(undef, 0, 0)
     cov_func::F     = cov
+    warn_on_error::Bool = false
 end
 
 """

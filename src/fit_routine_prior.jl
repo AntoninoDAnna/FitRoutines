@@ -58,6 +58,7 @@ function fit_routine_prior(model::Function,xdata::AbstractArray{<:Real},ydata::A
     y = vcat(ydata,prior)
     fit = fit_routine(F, collect(eachindex(y)), y, length(guess),
                       with(opts; guess=guess, logfile=devnull))
+    __log_fit_errors(opts.logfile, fit)
     return FitRes(;fit...,prior=prior)
 end
 
@@ -121,9 +122,9 @@ function fit_routine_prior(model::Function,
         Cext[nobs+k,nobs+k] = eprior[k]^2
     end
     pval_matrix = check_cov(Cext, opts.pval_matrix)
-    pval, chiexp = pvalue_and_chiexp(F, chi2, LsqFit.coef(fit), xdata, yext, W;
-                                     wpm=wpm, pval_matrix=pval_matrix, pval_method=pval_method,
-                                     cov_func=cov_func, C=Cext)
+    pval, chiexp, errs = pvalue_and_chiexp(F, chi2, LsqFit.coef(fit), xdata, yext, W;
+                                           wpm=wpm, pval_matrix=pval_matrix, pval_method=pval_method,
+                                           cov_func=cov_func, C=Cext, warn_on_error=opts.warn_on_error)
 
     compute_error_for_logging(logfile,par);
     println(logfile, "fit_routine output:")
@@ -135,8 +136,9 @@ function fit_routine_prior(model::Function,
     println(logfile, "\t\tchi2:       ", chi2)
     println(logfile, "\t\tchiexp:     ", chiexp)
     println(logfile, "\t\tpvalue:     ", pval)
+    __log_fit_errors(logfile, errs)
 
-    return FitRes(par=par,chi2=chi2,chiexp=chiexp,pval=pval,prior=prior)
+    return FitRes(; par=par,chi2=chi2,chiexp=chiexp,pval=pval,prior=prior, __fit_errors_extra(errs)...)
 end
 
 function fit_routine_prior(models::AbstractArray{<:Function},
@@ -224,6 +226,7 @@ function fit_routine_prior(models::AbstractArray{<:Function},
     println(logfile, "\t\tchi2:       ", fit.chi2)
     println(logfile, "\t\tchiexp:     ", fit.chiexp)
     println(logfile, "\t\tpvalue:     ", fit.pval)
+    __log_fit_errors(logfile, fit)
     flush(logfile)
     return fit
 end

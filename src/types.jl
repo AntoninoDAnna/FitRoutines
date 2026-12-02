@@ -92,6 +92,107 @@ end
 
 
 
+## Numerical errors and warnings recorded in `fit.fit_errors`
+
+@doc raw"""
+    FitErrors
+
+Bit flag recording the numerical errors and warnings occurred during a fit. It is stored in `fit.fit_errors`,
+which is present only if at least one of them occurred. Members:
+
+  - `NO_ERRORS`: no error occurred.
+  - `NEG_EIGENVALUES` (error): significantly negative eigenvalues in ``K`` or ``\nu`` while computing `pval` and `chiexp`.
+    Thrown as a [`NumericalError`](@ref) unless `warn_on_error = true` (see [`FitOptions`](@ref)); in that case
+    they are set to zero and the computation continues.
+  - `ALL_NOISE_FREE` (warning): ``\chi^2 > 0`` but all the data directions were declared noise-free
+    (``\chi^2_{\rm exp} = 0``), so the returned `pval = 1.0` is not meaningful. Never thrown.
+
+Errors are thrown unless `warn_on_error = true`, warnings never are. Every error turned into a warning and every
+warning is written to `logfile`, and the first occurrence of each flag in the session is also reported on `stdout`.
+
+Flags combine with `|`; use `flag in errs` to test a single flag and `Bool(errs)` to check whether
+any error occurred. See also [`has_issues`](@ref) and [`issues`](@ref).
+"""
+@bitflag FitErrors::UInt8 NO_ERRORS = 0 NEG_EIGENVALUES ALL_NOISE_FREE
+
+Base.Bool(e::FitErrors) = e != NO_ERRORS
+Base.in(flag::FitErrors, e::FitErrors) = (flag & e) == flag
+
+const _FIT_ERROR_MSG = Dict(
+    NEG_EIGENVALUES => "Significantly negative eigenvalues in K or ν",
+    ALL_NOISE_FREE  => "chi2 > 0 but all data directions were declared noise-free; the returned p-value = 1.0 is not meaningful",
+)
+
+"""
+    NumericalError(msg)
+    NumericalError(flag::FitErrors)
+
+Numerical problem occurred during a fit, printed as `Numerical Error: msg`. Depending on the flag
+(see [`FitErrors`](@ref)) it is either thrown, or only recorded in `fit.fit_errors` and returned by [`issues`](@ref).
+"""
+struct NumericalError <: Exception
+    msg::String
+end
+NumericalError(flag::FitErrors) = NumericalError(_FIT_ERROR_MSG[flag])
+Base.showerror(io::IO, e::NumericalError) = print(io, "Numerical Error: ", e.msg)
+
+# Flags already reported on stdout in this session: the stdout warning is printed once per flag.
+const _WARNED_ON_STDOUT = Ref(NO_ERRORS)
+
+"""
+    __numerical_warning(flag::FitErrors[, msg])
+
+Print a one-time (per flag and session) warning on `stdout` and return `flag`, so that the caller can record it.
+`msg` overrides the default message of `flag` in the printed warning.
+"""
+function __numerical_warning(flag::FitErrors, msg::AbstractString = _FIT_ERROR_MSG[flag])
+    if !(flag in _WARNED_ON_STDOUT[])
+        _WARNED_ON_STDOUT[] |= flag
+        printstyled(stdout, "Warning: ", bold = true, color = :yellow)
+        println(stdout, sprint(showerror, NumericalError(msg)), " (further occurrences are not shown). Check logfile")
+    end
+    return flag
+end
+
+"""
+    __numerical_error(flag::FitErrors, warn_on_error::Bool)
+
+Throw `NumericalError(flag)` unless `warn_on_error`. Otherwise turn it into a warning (see [`__numerical_warning`](@ref))
+and return `flag`.
+"""
+__numerical_error(flag::FitErrors, warn_on_error::Bool) =
+    warn_on_error ? __numerical_warning(flag) : throw(NumericalError(flag))
+
+# NamedTuple with the `fit_errors` entry of `FitRes.extra`, present only if something occurred.
+__fit_errors_extra(errs::FitErrors) = Bool(errs) ? (; fit_errors = errs) : (;)
+
+"""
+    has_issues(fit::FitRes)
+
+`true` if a numerical error or warning was recorded during the fit, i.e. if `fit.fit_errors` is present.
+See [`issues`](@ref) and [`FitErrors`](@ref).
+"""
+has_issues(f::FitRes{Nothing}) = false
+has_issues(f::FitRes{<:NamedTuple}) = haskey(f.extra, :fit_errors) && Bool(f.extra.fit_errors)
+
+"""
+    issues(fit::FitRes)
+    issues(errs::FitErrors)
+
+Vector of the [`NumericalError`](@ref)s recorded during a fit (errors turned into warnings by `warn_on_error`,
+and warnings). Empty if none occurred. The raw flags are stored in `fit.fit_errors` (see [`FitErrors`](@ref)).
+"""
+issues(f::FitRes) = has_issues(f) ? issues(f.extra.fit_errors) : NumericalError[]
+issues(e::FitErrors) = [NumericalError(flag) for flag in instances(FitErrors) if Bool(flag) && flag in e]
+
+# Write the recorded errors and warnings to the logfile
+function __log_fit_errors(logfile, errs::FitErrors)
+    for err in issues(errs)
+        println(logfile, "\t\tWarning:    ", sprint(showerror, err))
+    end
+end
+__log_fit_errors(logfile, f::FitRes) = has_issues(f) && __log_fit_errors(logfile, f.extra.fit_errors)
+
 ## auxiliary function for uwreal
 
 compute_error_for_logging(logfile, p) = uwerr.(p)

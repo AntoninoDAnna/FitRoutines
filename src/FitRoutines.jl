@@ -1,6 +1,6 @@
 module FitRoutines
 
-using ADerrors, LsqFit, LinearAlgebra, ForwardDiff, Random, FFTW
+using ADerrors, LsqFit, LinearAlgebra, ForwardDiff, Random, FFTW, BitFlags
 
 
 include("types.jl")
@@ -14,4 +14,5 @@ include("fit_scan.jl")
 
 export fit_routine, fit_routine_prior, FitRes, fit_scan, FitOptions
 export findfirst_fit_from_scan, findall_fit_from_scan
+export has_issues, issues, FitErrors, NO_ERRORS, NEG_EIGENVALUES, ALL_NOISE_FREE, NumericalError
 end # module FitRoutines
