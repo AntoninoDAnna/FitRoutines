@@ -89,3 +89,8 @@
   prior fit with =uwreal= =xdata= throws a =MethodError=, and the logging code for that case
   (=flag= in the combined method) is unreachable. Either add the method or drop the
   logging branch.
+
+
+* TODO [#B] Precompute cov in =find_*= routine
+  in =find_*= routines the covariance matrix is computed every time. For stable method (=cov= and =cov_pe=), we can precompute the
+  covariace and pass a the relevant sub-matrix to the fit routines.
