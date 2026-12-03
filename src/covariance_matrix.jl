@@ -1,9 +1,9 @@
-function _cov_sym(a::Vector{uwreal}, ws::wspace, wpm::Dict{Int64,Vector{Float64}})
+function _cov_sym(a::Vector{uwreal}, ws::ADerrors.wspace, wpm::Dict{Int64,Vector{Float64}})
 
     for i in 1:length(a)
         ADerrors.uwerror(a[i], ws, wpm)
     end
-    ids = unique_ids_multi(a, ws)
+    ids = ADerrors.unique_ids_multi(a, ws)
     nid = length(ids)
     iw  = zeros(Int64, nid)
 
@@ -91,8 +91,8 @@ function _cov_sym(a::Vector{uwreal}, ws::wspace, wpm::Dict{Int64,Vector{Float64}
             if (nd != 1) && (nbin > 1)
                 ft1b = Vector{Vector{Complex{Float64}}}(undef, nrep)
                 for k in 1:nrep
-                    ft1b[k] = _binned_fourier(ftemp1[k], nbin, nd,
-                                              ws.fluc[idx].ivrep[k])
+                    ft1b[k] = ADerrors._binned_fourier(ftemp1[k], nbin, nd,
+                                                       ws.fluc[idx].ivrep[k])
                 end
             end
             for k2 in k1+1:length(a)
@@ -140,7 +140,7 @@ function _cov_sym(a::Vector{uwreal}, ws::wspace, wpm::Dict{Int64,Vector{Float64}
                         end
                     else
                         for k in 1:nrep
-                            ft2b = _binned_fourier(ftemp2[k], nbin, nd,
+                            ft2b = ADerrors._binned_fourier(ftemp2[k], nbin, nd,
                                                    ws.fluc[idx].ivrep[k])
                             ft3 = ft1b[k] .* conj(ft2b)
                             FFTW.ifft!(ft3)
@@ -197,9 +197,9 @@ end
 cov_sym(v::Vector{uwreal}, wpm::Dict{Int64,Vector{Float64}}) = _cov_sym(v,ADerrors.wsg, wpm)
 cov_sym(v::Vector{uwreal}) = _cov_sym(v,ADerrors.wsg,Dict{Int64,Vector{Float64}}())
 cov_sym(v::Vector{uwreal}, wpm::Dict{String,Vector{Float64}}) =
-    cov_sym(v, dict_name_to_id(wpm))
+    cov_sym(v, ADerrors.dict_name_to_id(wpm))
 cov_sym(v::Vector{uwreal}, wpm::Dict{String,Dict{String, Real}}) =
-    cov_sym(v, dict_name_to_id(wpm))
+    cov_sym(v, ADerrors.dict_name_to_id(wpm))
 
 to_corr(cov::AbstractMatrix) = [cov[i,j]/sqrt(cov[i,i]*cov[j,j]) for i in axes(cov,1), j in axes(cov,2)]
 to_cov(corr::AbstractMatrix,σ::AbstractVector) = [corr[i,j]*σ[i]*σ[j] for i in axes(corr,1), j in axes(corr,2)]
