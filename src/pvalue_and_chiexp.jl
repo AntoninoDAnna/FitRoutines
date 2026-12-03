@@ -1,8 +1,33 @@
-using Random
-# K_matrix, nu_matrix, MonteCarlo and IMHOF are defined in types.jl
+using Random, QuadGK
 
-_finish_pval(method::IMHOF,eig::Vector{Float64},chi2::Float64) = ADerrors._pvalue_imhof(eig, chi2)
-_finish_pval(method::MonteCarlo,eig::Vector{Float64},chi2::Float64) = ADerrors._pvalue_mc(eig, chi2, method.nmc, method.rng)
+# taken from ADerrors
+function _pvalue_imhof(lam::Vector{Float64}, x::Float64)
+    function integrand(u)
+        th  = 0.5 * sum(atan(li*u) for li in lam)
+        rho = prod((1.0 + (li*u)^2)^0.25 for li in lam)
+        sin(th - u*x/2) / (u * rho)
+    end
+    val, err = QuadGK.quadgk(integrand, 1e-8, Inf;
+                             rtol = 1e-10, maxevals = 10_000)
+    return clamp(0.5 + val/pi, 0.0, 1.0)
+end
+
+# taken from ADerrors
+function _pvalue_mc(eig::Vector{Float64}, chi2::Float64,
+                    nmc::Int64, rng::AbstractRNG)
+    N = length(eig)
+    z = zeros(N)
+    Q = 0.0
+    for _ in 1:nmc
+        randn!(rng, z)
+        dot(z, eig .* z) < chi2 && (Q += 1.0)
+    end
+    return 1.0 - Q/nmc
+end
+
+
+_finish_pval(method::IMHOF,eig::Vector{Float64},chi2::Float64) = _pvalue_imhof(eig, chi2)
+_finish_pval(method::MonteCarlo,eig::Vector{Float64},chi2::Float64) = _pvalue_mc(eig, chi2, method.nmc, method.rng)
 
 # Returns (pval, chiexp, errs), with `errs::FitErrors` the numerical warnings (`ALL_NOISE_FREE`) and the
 # errors turned into warnings (`NEG_EIGENVALUES`, only with `warn_on_error = true`; otherwise thrown as `NumericalError`).
