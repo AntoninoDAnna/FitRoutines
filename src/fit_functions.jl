@@ -32,7 +32,7 @@ function check_cov(C::AbstractMatrix{Float64},k::nu_matrix,)
     λ = sort(eigvals(Symmetric(C)), rev=true)
     if any(<(k.Ctol),λ)
         tol = λ[1]*1e-12
-        @warn "Eigen values smaller that $(k.Ctol) found.  P-value through ν was requested, Ctol updated to 1e-12 λmax = $tol." maxlog=1
+        @warn "Eigen values smaller that $(k.Ctol) found.  P-value through ν was requested, Ctol updated to 1e-12 λmax = $tol."
         return nu_matrix(tol)
     end
     return k
