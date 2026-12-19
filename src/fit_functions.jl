@@ -23,7 +23,7 @@ __compute_W(ydata, corr, C) = corr ? Matrix(inv(Symmetric(C))) : [1/y.err^2 for 
 function check_cov(C::AbstractMatrix{Float64},k::K_matrix)
     λ = sort(eigvals(Symmetric(C)), rev=true)
     if any(<(1e-12*λ[1]),λ)
-        @warn "Negative eigenvalue(s) in C. P-value through K was requested, continuuing with the analysis" maxlog=1
+        @warn "Negative eigenvalue(s) in C. P-value through K was requested, continuing with the analysis" maxlog=1
     end
     return k
 end
