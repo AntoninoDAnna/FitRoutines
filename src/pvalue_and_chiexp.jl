@@ -41,27 +41,29 @@ end
 
 _get_qperp(W::AbstractVector,J::AbstractMatrix) = _get_qperp(Diagonal(W),J)
 
-function _get_K(Q,W::AbstractMatrix,ydata::AbstractVector{uwreal}; wpm, cov_func)
+function _get_auxiliaries(Q,W::AbstractMatrix,ydata::AbstractVector{uwreal})
     aux = Q' * W
     u = Vector{uwreal}(undef, size(aux,1))
     for i in eachindex(u)
         u[i] = sum(aux[i,j]*ydata[j] for j in eachindex(ydata))
     end
-    [uwerr(_u,wpm) for _u in u]
-    return cov_func(u,wpm)
+    return u
 end
 
-"""
-W = diag(1/σ_i)
-"""
-function _get_K(Q,W::AbstractVector,ydata::AbstractVector{uwreal}; wpm,cov_func)
+function _get_auxiliaries(Q,W::AbstractVector,ydata::AbstractVector{uwreal})
     u = Vector{uwreal}(undef, size(Q,2))
     @inbounds for i in eachindex(u)
         u[i] = sum(Q[j,i]*W[j]*ydata[j] for j in eachindex(ydata))
     end
-    [uwerr(_u,wpm) for _u in u]
-    return cov_func(u,wpm)
+    return u
 end
+
+function _get_K(Q,W,ydata::AbstractVector{uwreal}; wpm, cov_func)
+    aux = _get_auxiliaries(Q,W,ydata)
+    [uwerr(_u,wpm) for _u in aux]
+    return cov_func(aux,wpm)
+end
+
 
 function _get_matrix(T::K_matrix, model::Function, chi2::Float64, par::AbstractVector{Float64}, xdata::AbstractVector{<:Real},
                      ydata::AbstractVector{uwreal}, W::AbstractArray{Float64}; wpm::Dict{Int64,Vector{Float64}}, cov_func::Function,
@@ -131,7 +133,51 @@ function pvalue_and_chiexp(model::Function,
                            cov_func::Function,
                            C::AbstractMatrix{Float64} = zeros(0,0),
                            warn_on_error::Bool = false)
-    (length(ydata) > length(par)) || throw(ArgumentError("pvalue: need more data points than fit parameters (m > n)"))
+    (length(ydata) > length(par)) || throw(ArgumentError("pvalue_and_chiexp: need more data points than fit parameters (m > n)"))
     M = _get_matrix(pval_matrix, model, chi2, par, xdata, ydata, W, wpm=_dict_name_to_id(wpm), cov_func=cov_func, C=C)
     return __pval_and_chiexp(pval_method, M, chi2; warn_on_error = warn_on_error)
+end
+
+function __chiexp(method::K_matrix,
+                  model::Function,
+                  par::AbstractVector{<:Real},
+                  xdata::AbstractVector{<:Real},
+                  ydata::AbstractVector{uwreal},
+                  W::AbstractArray{<:Real},
+                  C::AbstractMatrix{<:Real},
+                  wpm::wpmT)
+    _W = _get_U(W)
+    J = _get_jacobian(model,xdata,par)
+    Qperp = _get_qperp(_W,J)
+    aux = _get_auxiliaries(Qperp,_W,ydata)
+    return ADerrors.trcov(Matrix{Float64}(LinearAlgebra.I,length(aux),length(aux)), aux,wpm), NO_ERRORS
+end
+
+
+function __chiexp(method::nu_matrix,
+                  model::Function,
+                  par::AbstractVector{<:Real},
+                  xdata::AbstractVector{<:Real},
+                  ydata::AbstractVector{uwreal},
+                  W::AbstractArray{<:Real},
+                  C::AbstractMatrix{<:Real},
+                  wpm::wpmT)
+    chisq(p,d) = get_chi(model,xdata,p,d,W)
+    return ADerrors.chiexp(chisq,par,ydata,wpm,W=W,C=C), NO_ERRORS
+end
+
+
+function chiexp(model::Function,
+                chi2::Float64,
+                par::AbstractVector{<:Real},
+                xdata::AbstractVector{<:Real},
+                ydata::AbstractVector{uwreal},
+                W::AbstractArray{<:Real};
+                wpm::Union{Dict{Int64,Vector{Float64}},Dict{String,Vector{Float64}},Nothing} = Dict{Int64,Vector{Float64}}(),
+                pval_matrix = K_matrix(),
+                cov_func::Function,
+                C::AbstractMatrix{Float64} = zeros(0,0),
+                warn_on_error::Bool = false)
+    (length(ydata) > length(par)) || throw(ArgumentError("chiexp: need more data points than fit parameters (m > n)"))
+    return __chiexp(pval_matrix, model, par, xdata, ydata, W, C, wpm)
 end

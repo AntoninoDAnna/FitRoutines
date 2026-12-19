@@ -1,12 +1,12 @@
 module FitRoutines
 
-using ADerrors, LsqFit, LinearAlgebra, ForwardDiff, Random, FFTW, BitFlags
+using ADerrors, LsqFit, LinearAlgebra, ForwardDiff, Random, FFTW, BitFlags, Printf
 
 
 include("types.jl")
 include("covariance_matrix.jl")
-include("pvalue_and_chiexp.jl")
 include("fit_options.jl")
+include("pvalue_and_chiexp.jl")
 include("fit_functions.jl")
 include("fit_routine_prior.jl")
 include("find_fit.jl")

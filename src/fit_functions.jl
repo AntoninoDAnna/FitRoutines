@@ -80,7 +80,7 @@ function fit_routine(model::Function,
                      ydata::AbstractVector{uwreal},
                      npar::Int64,
                      opts::FitOptions)
-    (; corr, W, logfile, pval_matrix, pval_method, C, cov_func, warn_on_error) = opts
+    (; corr, W, logfile, pval_matrix, pval_method, C, cov_func, warn_on_error, do_pval) = opts
     ydata = collect(ydata)   # ADerrors.fit_error needs a Vector{uwreal}
     wpm = _dict_name_to_id(opts.wpm)   # ADerrors.fit_error only accepts ensemble ids
     guess = get_guess(opts, npar)
@@ -100,8 +100,14 @@ function fit_routine(model::Function,
     chisq(p,d) = get_chi(model,xdata,p,d,W)
     chi2 = sum(fit.resid.^2)
     par = ADerrors.fit_error(chisq,LsqFit.coef(fit),ydata,wpm,W,false,pval=false)
-    pval, chiexp, errs = pvalue_and_chiexp(model,chi2, coef(fit),xdata, ydata, W, wpm=wpm, pval_matrix=pval_matrix, pval_method=pval_method,
-                                           cov_func=cov_func,C=C, warn_on_error=warn_on_error)
+    pval, chie, errs = if do_pval
+        pvalue_and_chiexp(model,chi2, coef(fit),xdata, ydata, W, wpm=wpm, pval_matrix=pval_matrix, pval_method=pval_method,
+                          cov_func=cov_func,C=C, warn_on_error=warn_on_error)
+    else
+
+        -1.0, chiexp(model,chi2, coef(fit),xdata, ydata, W, wpm=wpm, pval_matrix=pval_matrix, cov_func=cov_func, C=C,
+                     warn_on_error=warn_on_error)...
+    end
     compute_error_for_logging(logfile,par);
     println(logfile, "fit_routine output:")
     println(logfile, "\t\tFit routine in [$(xdata[1]),...,$(xdata[end])]")
@@ -110,11 +116,11 @@ function fit_routine(model::Function,
         println(logfile,"\t\t\t",p)
     end
     println(logfile, "\t\tchi2:       ", chi2)
-    println(logfile, "\t\tchiexp:     ", chiexp)
+    println(logfile, "\t\tchiexp:     ", chie)
     println(logfile, "\t\tpvalue:     ", pval)
     __log_fit_errors(logfile, errs)
 
-    return FitRes(; par=par, chi2=chi2, chiexp=chiexp, pval=pval, corr=corr, __fit_errors_extra(errs)...)
+    return FitRes(; par=par, chi2=chi2, chiexp=chie, pval=pval, corr=corr, __fit_errors_extra(errs)...)
 end
 
 """

@@ -89,7 +89,20 @@ function Base.print(io::IO,f::FitRes{NT}) where NT<:NamedTuple
     nothing
 end
 
+function Base.show(io::IO, m::MIME"text/plain",fit::FitRes)
+    s = join([sprint(show,m,p) for p in fit.par],", ")
+    print(io,"par: ",s)
+    @printf io "; p-value: %.2f " fit.pval
+    @printf io "; chi2: %.2f" fit.chi2
+    @printf io "; chiexp: %.2f" fit.chiexp
+    @printf io "; chi2/chiexp: %.2f " fit.chi2/fit.chiexp
+    (isnothing(fit.extra) || !haskey(fit.extra,:fit_errors)) && return nothing
+    print(io,"; errors: ", fit.extra.fit_errors)
+end
 
+# function Base.show(io::IO, m::MIME"text/plain", fit::FitRes{NT}) where NT<:NamedTuple
+#     Base.show(io, fit.par...)
+# end
 
 
 ## Numerical errors and warnings recorded in `fit.fit_errors`

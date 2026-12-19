@@ -53,6 +53,7 @@ An unknown keyword raises an error.
     Every warning (including the errors turned into warnings) is written to `logfile`, and the first occurrence of each kind
     in the session is also printed on `stdout`. They are recorded as a [`FitErrors`](@ref) flag in `fit.fit_errors`,
     which is present only if at least one occurred; use [`has_issues`](@ref) and [`issues`](@ref) to inspect them.
+  - `do_pval::Bool`: Default to `true`. If `true`, computes the pvalue. If `false`, it skips the pvalue calculation, while it computes the `chiexp`, moreover, the return `pval` will be set to `-1.0`.
 
 # Example
 ```julia
@@ -76,6 +77,7 @@ Base.@kwdef struct FitOptions{WT<:AbstractArray,
     C::CT           = Matrix{Float64}(undef, 0, 0)
     cov_func::F     = cov
     warn_on_error::Bool = false
+    do_pval::Bool = true
 end
 
 """
